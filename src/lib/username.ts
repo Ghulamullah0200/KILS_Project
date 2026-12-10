@@ -14,6 +14,7 @@ export function normalizeUsername(input: string): string {
 
 export function isReservedUsername(username: string): boolean {
   const lower = username.toLowerCase();
+  if (lower.includes(".")) return true;
   return (RESERVED_USERNAMES as readonly string[]).includes(lower);
 }
 

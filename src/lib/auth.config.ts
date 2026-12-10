@@ -4,6 +4,7 @@ import type { AccountStatus, Role } from "@prisma/client";
 const useSecureCookies = process.env.NODE_ENV === "production";
 
 export const authConfig: NextAuthConfig = {
+  trustHost: true,
   pages: {
     signIn: "/login",
   },
