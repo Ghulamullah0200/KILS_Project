@@ -21,4 +21,10 @@ function run(cmd) {
 
 run("npx prisma generate");
 run("npx prisma migrate deploy");
+
+if (process.env.SEED_DEMO === "true") {
+  console.log("SEED_DEMO=true detected; running idempotent demo seed...");
+  run("npx tsx prisma/seed.ts");
+}
+
 run("npx next build");
