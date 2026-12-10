@@ -1,0 +1,458 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  STUDENT
+  REVIEWER
+  HR
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  PENDING
+  RESTRICTED
+  BLOCKED
+}
+
+enum SkillLevel {
+  UNASSESSED
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  PROFESSIONAL
+}
+
+enum SDLCRole {
+  PROJECT_MANAGER
+  ANALYST
+  DESIGNER
+  DEVELOPER
+  TESTER
+  DEVOPS
+  DOCUMENTATION
+}
+
+enum QuestionCategory {
+  COGNITIVE
+  COMPREHENSIVE
+}
+
+enum ConfidenceLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum EvidenceType {
+  CERTIFICATE
+  COURSE
+  PROJECT
+}
+
+enum EvidenceStatus {
+  UNVERIFIED
+  VERIFIED
+}
+
+enum TaskStatus {
+  TODO
+  DOING
+  DONE
+}
+
+enum InboxStatus {
+  OPEN
+  RESOLVED
+}
+
+enum ContactSubject {
+  GENERAL
+  STUDENT_SUPPORT
+  HR_INQUIRY
+  PARTNERSHIP
+  BUG_REPORT
+}
+
+model User {
+  id                 String        @id @default(cuid())
+  name               String
+  email              String        @unique
+  username           String        @unique
+  passwordHash       String
+  role               Role          @default(STUDENT)
+  status             AccountStatus @default(ACTIVE)
+  statusReason       String?
+  qualificationLevel String
+  currentRoleTitle   String
+  reviewerUnlocked   Boolean       @default(false)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  profile             Profile?
+  userSkills          UserSkill[]
+  evidences           Evidence[]           @relation("UserEvidences")
+  verifiedEvidences   Evidence[]           @relation("VerifiedByAdmin")
+  testAttempts        TestAttempt[]
+  poolMemberships     PoolMember[]
+  assignedTasks       Task[]               @relation("AssignedTasks")
+  createdTasks        Task[]               @relation("CreatedTasks")
+  reviewsGiven        Review[]             @relation("ReviewsGiven")
+  reviewsReceived     Review[]             @relation("ReviewsReceived")
+  helpfulVotes        ReviewHelpfulVote[]
+  hrShortlists        HRShortlist[]        @relation("HRShortlists")
+  shortlistedByHR     HRShortlist[]        @relation("ShortlistedCandidates")
+  contactRevealsMade  ContactReveal[]      @relation("HRReveals")
+  contactRevealsOfMe  ContactReveal[]      @relation("CandidateReveals")
+  feedbacks           Feedback[]           @relation("UserFeedbacks")
+  resolvedFeedbacks   Feedback[]           @relation("ResolvedFeedbacks")
+  resolvedContacts    ContactMessage[]     @relation("ResolvedContacts")
+  passwordResetTokens PasswordResetToken[]
+  auditLogs           AuditLog[]           @relation("AuditActor")
+
+  @@index([email])
+  @@index([username])
+  @@index([role, status])
+}
+
+model Profile {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  headline            String?
+  bio                 String?
+  linkedinUrl         String?
+  contactEmail        String?
+  openToOpportunities Boolean  @default(false)
+  shareContactWithHR  Boolean  @default(false)
+  publicSections      Json     @default("{\"overview\":true,\"skills\":true,\"evidence\":true,\"pools\":true,\"reviews\":true}")
+  updatedAt           DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([openToOpportunities])
+}
+
+model Skill {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  description String
+  roadmap     Json
+  createdAt   DateTime @default(now())
+
+  userSkills   UserSkill[]
+  evidences    Evidence[]
+  questions    Question[]
+  testAttempts TestAttempt[]
+  pools        Pool[]
+  reviews      Review[]
+
+  @@index([slug])
+}
+
+model UserSkill {
+  id                 String     @id @default(cuid())
+  userId             String
+  skillId            String
+  level              SkillLevel @default(UNASSESSED)
+  cognitiveScore     Int        @default(0)
+  comprehensiveScore Int        @default(0)
+  confidenceScore    Int        @default(0)
+  overallScore       Int        @default(0)
+  lastTestedAt       DateTime?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, skillId])
+  @@index([userId])
+  @@index([skillId])
+  @@index([level])
+  @@index([overallScore])
+}
+
+model Evidence {
+  id             String         @id @default(cuid())
+  userId         String
+  skillId        String
+  type           EvidenceType
+  title          String
+  providerOrRole String
+  description    String?
+  completedAt    DateTime?
+  proofUrl       String?
+  fileUrl        String?
+  status         EvidenceStatus @default(UNVERIFIED)
+  verifiedById   String?
+  verifiedAt     DateTime?
+  createdAt      DateTime       @default(now())
+
+  user       User   @relation("UserEvidences", fields: [userId], references: [id], onDelete: Cascade)
+  skill      Skill  @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  verifiedBy User?  @relation("VerifiedByAdmin", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([skillId])
+  @@index([status])
+}
+
+model Question {
+  id           String           @id @default(cuid())
+  skillId      String
+  category     QuestionCategory
+  prompt       String
+  options      Json
+  correctIndex Int
+  explanation  String?
+  isActive     Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  skill       Skill        @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  testAnswers TestAnswer[]
+
+  @@index([skillId, category, isActive])
+}
+
+model TestAttempt {
+  id                 String      @id @default(cuid())
+  userId             String
+  skillId            String
+  questionIds        Json
+  startedAt          DateTime    @default(now())
+  expiresAt          DateTime
+  submittedAt        DateTime?
+  timedOut           Boolean     @default(false)
+  cognitiveScore     Int?
+  comprehensiveScore Int?
+  confidenceScore    Int?
+  overallScore       Int?
+  assignedLevel      SkillLevel?
+  createdAt          DateTime    @default(now())
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skill   Skill        @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  answers TestAnswer[]
+
+  @@index([userId, skillId])
+  @@index([submittedAt])
+}
+
+model TestAnswer {
+  id            String          @id @default(cuid())
+  attemptId     String
+  questionId    String
+  selectedIndex Int
+  confidence    ConfidenceLevel
+  isCorrect     Boolean
+  createdAt     DateTime        @default(now())
+
+  attempt  TestAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([attemptId])
+  @@index([questionId])
+}
+
+model Pool {
+  id           String   @id @default(cuid())
+  skillId      String
+  title        String
+  projectBrief String
+  milestones   Json
+  createdAt    DateTime @default(now())
+
+  skill   Skill        @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  members PoolMember[]
+  tasks   Task[]
+
+  @@index([skillId])
+}
+
+model PoolMember {
+  id       String   @id @default(cuid())
+  poolId   String
+  userId   String
+  sdlcRole SDLCRole
+  joinedAt DateTime @default(now())
+
+  pool Pool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([poolId, userId])
+  @@index([poolId])
+  @@index([userId])
+  @@index([sdlcRole])
+}
+
+model Task {
+  id          String     @id @default(cuid())
+  poolId      String
+  title       String
+  description String?
+  status      TaskStatus @default(TODO)
+  assigneeId  String?
+  createdById String
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  pool      Pool  @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  assignee  User? @relation("AssignedTasks", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdBy User  @relation("CreatedTasks", fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([poolId, status])
+  @@index([assigneeId])
+}
+
+model Review {
+  id               String   @id @default(cuid())
+  reviewerId       String
+  studentId        String
+  skillId          String
+  strengths        String
+  gaps             String
+  evidenceRating   Int
+  depthRating      Int
+  growthRating     Int
+  recommendedTrack String
+  helpfulCount     Int      @default(0)
+  createdAt        DateTime @default(now())
+
+  reviewer     User                @relation("ReviewsGiven", fields: [reviewerId], references: [id], onDelete: Cascade)
+  student      User                @relation("ReviewsReceived", fields: [studentId], references: [id], onDelete: Cascade)
+  skill        Skill               @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  helpfulVotes ReviewHelpfulVote[]
+
+  @@unique([reviewerId, studentId, skillId])
+  @@index([studentId])
+  @@index([reviewerId])
+  @@index([skillId])
+  @@index([createdAt])
+}
+
+model ReviewHelpfulVote {
+  id        String   @id @default(cuid())
+  reviewId  String
+  userId    String
+  createdAt DateTime @default(now())
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, userId])
+  @@index([reviewId])
+  @@index([userId])
+}
+
+model HRShortlist {
+  id          String   @id @default(cuid())
+  hrUserId    String
+  candidateId String
+  notes       String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  hrUser    User @relation("HRShortlists", fields: [hrUserId], references: [id], onDelete: Cascade)
+  candidate User @relation("ShortlistedCandidates", fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([hrUserId, candidateId])
+  @@index([hrUserId])
+  @@index([candidateId])
+}
+
+model ContactReveal {
+  id          String   @id @default(cuid())
+  hrUserId    String
+  candidateId String
+  revealedAt  DateTime @default(now())
+
+  hrUser    User @relation("HRReveals", fields: [hrUserId], references: [id], onDelete: Cascade)
+  candidate User @relation("CandidateReveals", fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([hrUserId])
+  @@index([candidateId])
+  @@index([revealedAt])
+}
+
+model Feedback {
+  id           String      @id @default(cuid())
+  userId       String
+  category     String
+  message      String
+  status       InboxStatus @default(OPEN)
+  resolvedById String?
+  resolvedAt   DateTime?
+  createdAt    DateTime    @default(now())
+
+  user       User  @relation("UserFeedbacks", fields: [userId], references: [id], onDelete: Cascade)
+  resolvedBy User? @relation("ResolvedFeedbacks", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([status])
+}
+
+model ContactMessage {
+  id           String         @id @default(cuid())
+  name         String
+  email        String
+  subject      ContactSubject
+  message      String
+  status       InboxStatus    @default(OPEN)
+  resolvedById String?
+  resolvedAt   DateTime?
+  createdAt    DateTime       @default(now())
+
+  resolvedBy User? @relation("ResolvedContacts", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  action     String
+  targetType String
+  targetId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  actor User @relation("AuditActor", fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([actorId])
+  @@index([targetType, targetId])
+  @@index([createdAt])
+}
+
+model RateLimitEntry {
+  id        String   @id @default(cuid())
+  key       String
+  createdAt DateTime @default(now())
+
+  @@index([key, createdAt])
+}
